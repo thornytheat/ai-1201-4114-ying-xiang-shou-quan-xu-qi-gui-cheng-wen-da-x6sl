@@ -10,6 +10,7 @@ from .contracts import ImageLicenseTermReader, Rejected, decode, encode, identif
 from .portal import LICENSE_LOOKUP, LICENSE_EXPOSURE_ENABLED
 
 LICENSE_PUBLISH, LICENSE_REVERT, EXPOSURE_PATH = '/api/releases', '/api/rollbacks', '/api/exposures'
+LICENSE_REVIEW = '/api/rights/review'
 
 
 class Credentials:
@@ -50,7 +51,7 @@ def routes():
     writer = [LICENSE_PUBLISH, LICENSE_REVERT]
     if LICENSE_EXPOSURE_ENABLED:
         writer += [EXPOSURE_PATH]
-    return {'GET': ['/healthz', '/routes'], 'POST': [LICENSE_LOOKUP, *writer]}
+    return {'GET': ['/healthz', '/routes'], 'POST': [LICENSE_LOOKUP, LICENSE_REVIEW, *writer]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -114,7 +115,8 @@ class Handler(BaseHTTPRequestHandler):
         self.license_response({'/healthz': lambda _: self.engine.health(), '/routes': lambda _: {'routes': routes()}})
 
     def do_POST(self):
-        actions = {LICENSE_LOOKUP: lambda reader: self.engine.search(self.license_request_body(), reader)}
+        actions = {LICENSE_LOOKUP: lambda reader: self.engine.search(self.license_request_body(), reader),
+                   LICENSE_REVIEW: lambda reader: self.engine.review(self.license_request_body(), reader)}
         mutations = {LICENSE_PUBLISH: self.engine.license_registry.publish, LICENSE_REVERT: self.engine.license_registry.rollback}
         if LICENSE_EXPOSURE_ENABLED:
             mutations[EXPOSURE_PATH] = self.engine.license_registry.exposure

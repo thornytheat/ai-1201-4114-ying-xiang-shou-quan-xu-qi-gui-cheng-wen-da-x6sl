@@ -1,0 +1,7 @@
+{
+  "base": 1,
+  "operation_id": "retire-readings-1",
+  "retire_batches": [
+    "readings-1"
+  ]
+}

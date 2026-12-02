@@ -39,7 +39,7 @@ def application(parser):
     endpoints = {'health': lambda args: ImageLicenseTermDesk(args.db).health(), 'routes': lambda args: routes()}
     for name, callback in endpoints.items():
         commands.add_parser(name).set_defaults(handle=callback)
-    for name in ('request', 'publish', 'rollback', 'exposure'):
+    for name in ('request', 'publish', 'rollback', 'review', 'exposure'):
         if name == 'exposure' and not LICENSE_EXPOSURE_ENABLED:
             continue
         command = commands.add_parser(name)
@@ -56,9 +56,9 @@ def document(args):
     text = sys.stdin.read() if args.input == '-' else Path(args.input).read_text(encoding='utf-8')
     instructions = decode(text)
     app = ImageLicenseTermDesk(args.db)
-    if args.command == 'request':
+    if args.command in ('request', 'review'):
         local = ImageLicenseTermReader(args.subject, tuple(args.role) or ('public',))
-        return app.search(instructions, local)
+        return app.review(instructions, local) if args.command == 'review' else app.search(instructions, local)
     actions = {'publish': app.license_registry.publish, 'rollback': app.license_registry.rollback}
     if args.command == 'exposure':
         return app.license_registry.exposure(instructions)

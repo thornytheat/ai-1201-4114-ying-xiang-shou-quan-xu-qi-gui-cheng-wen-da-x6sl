@@ -84,6 +84,7 @@ def bind_explain_observation(license_match, license_criteria, license_edition):
     capture_field = 'plan_renewal_updated_at'
     batch_field = 'plan_renewal_batch'
     now = license_criteria.license_renewal_need.license_as_of
+    retired_batches = set(license_edition.retired_batches)
     image_license_term_records = license_match.image_license_term.get('segments') or [license_match.image_license_term]
     values = []
     provenance = set()
@@ -94,6 +95,8 @@ def bind_explain_observation(license_match, license_criteria, license_edition):
         if license_recorded > now:
             continue
         batch = identifier(license_record.get(batch_field), batch_field)
+        if batch in retired_batches:
+            continue
         values.append(calculate_print_scope(license_record, license_criteria.license_constraints))
         provenance.add((license_record['_revision'], batch, license_recorded))
     if not values:

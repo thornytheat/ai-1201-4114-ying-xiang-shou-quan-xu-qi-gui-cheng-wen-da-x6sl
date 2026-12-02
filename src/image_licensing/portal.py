@@ -1,14 +1,16 @@
 from dataclasses import replace
 from pathlib import Path
 
-from .contracts import LicenseRenewalNeed, decode, integer
+from .contracts import LicenseRenewalNeed, Rejected, decode, integer
 from .rights_revisions.service import ImageLicenseTermRegister
 from .renewal_questions.service import parse_license_query, review_explain_dictionary
 from .contract_passages.service import index_image_license_term, retrieve_image_license_terms
 from .asset_clearance.service import screen_image_license_terms, visible_image_license_terms , can_read
-from .license_evidence.service import context_for_image_license_terms 
+from .license_evidence.service import context_for_image_license_terms
 from .renewal_cites.service import order_license_matches
 from .renewal_reply.service import write_renewal_reply
+from .renewal_review.contracts import RenewalReviewOrder
+from .renewal_review.service import build_correction, validate_correction_rules
 
 TITLE = '影像授权续期规程问答'
 PACKAGE = 'image_licensing'
@@ -48,9 +50,20 @@ class ImageLicenseTermDesk:
 
         return self.license_registry.decide(license_renewal_need, license_request_body, evaluate_license)
 
+    def review(self, license_request_body, actor):
+        review_form = RenewalReviewOrder.from_body(license_request_body)
+
+        def evaluate_license(review_form, original, license_edition, retired_batches):
+            if original['principal'] != actor.owner_key and not actor.administrator:
+                raise Rejected('unknown-reply', 'No issued answer is recorded for this identifier', 404)
+            return build_correction(review_form, original, license_edition, retired_batches)
+
+        return self.license_registry.review(review_form, license_request_body, evaluate_license)
+
 
 def check_license_publication(license_rules):
     review_explain_dictionary(license_rules)
+    validate_correction_rules(license_rules)
 
 
 def timely_focus(turn, license_edition, license_query):

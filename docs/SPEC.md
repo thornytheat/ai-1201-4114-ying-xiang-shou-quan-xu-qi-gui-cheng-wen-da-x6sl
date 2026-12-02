@@ -10,6 +10,12 @@
 
 搜索尽量使用发布版与请求时刻确定的输入。相同请求标识携带不同内容或跨当前版本重放时返回 409。分页游标随目录版本失效。问答引用以 Unicode 字符位置切取原文。
 
+## 复查与更正回执
+
+`POST /api/rights/review` 传入 `review_id`、`request_id`（已出具答复的请求标识）和整数 Unix 秒 `at`，按当前发布版复查该答复引用的条款，出具更正回执。回执状态为 `answer-confirmed`、`answer-corrected` 或 `answer-voided`，并列出恢复与撤下的用途、逐条原因、`review_before` 与 `promised_review_before`。更正只恢复仍有依据的用途：不新增原答复之外的用途，截止日不晚于原答复承诺。剩余签审只能证明一项用途时，回执给出 `standalone_issuable` 与 `original_answer_usable` 的系统裁定；发布配置 `correction_allow_single_use` 为 `false` 时该项不得单独出具。复查只能由出具原答复的读者或操作员发起，其余身份得到与答复不存在相同的 404。
+
+同一 `review_id` 携带不同内容返回 409；跨版本重试同一复查单返回原更正回执，不新增回执。发布可用 `retire_batches` 登记签审批次撤回：撤回追溯到用过该批次的旧答复并记入回执的 `affected_batches`，目录回滚后已撤回的批次仍不能作为更正依据，新答复也不再引用该批次的观察证据。完整可运行请求在 `sample_data/review.json` 与 `sample_data/batch_withdrawal.json`。
+
 ## 发布与查询状态
 
 持久化采用加锁、写入临时文件并同步后原子替换的 JSON。`base` 控制预期版本，`operation_id` 使写入可重试。`upsert` 写入完整行，`remove` 从目录中撤下，`ban` 是不可由回滚恢复的撤销。`settings` 是合并进版本配置的完整顶层字段集合。普通有效窗口统一使用左闭右开区间。`POST /api/rollbacks` 需要 `base`、`to` 与 `operation_id`，回滚生成新版本。

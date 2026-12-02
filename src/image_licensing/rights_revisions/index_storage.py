@@ -10,7 +10,7 @@ from ..contracts import ImageLicenseTermEdition, decode, encode, Rejected
 
 def new_book():
     return {'head': 0, 'releases': {'0': {'rules': {}, 'records': {}}},
-            'latest': {}, 'retired': [], 'amendments': {}, 'receipts': {}}
+            'latest': {}, 'retired': [], 'retired_batches': [], 'amendments': {}, 'receipts': {}, 'reviews': {}}
 
 
 class CatalogFile:
@@ -66,4 +66,4 @@ def read_license_release(book, license_number, term_counts):
         for term, count in term_counts(item).items():
             inverted[term][item['id']] = count
     return ImageLicenseTermEdition(license_number, book['head'], chapter['rules'], records, dict(inverted), book['latest'],
-                lookup_license_release(book, book['head'])['rules'])
+                lookup_license_release(book, book['head'])['rules'], tuple(book.get('retired_batches', ())))

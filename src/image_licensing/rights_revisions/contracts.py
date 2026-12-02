@@ -12,11 +12,12 @@ class ImageLicenseTermAmendment:
     withdrawals: tuple[str, ...]
     revocations: tuple[str, ...]
     license_rules: dict
+    retired_batches: tuple[str, ...] = ()
 
     @classmethod
     def from_body(cls, license_request_body):
         license_request_body = object_value(license_request_body, 'publication')
-        unknown = license_request_body.keys() - {'base', 'operation_id', 'upsert', 'remove', 'ban', 'settings'}
+        unknown = license_request_body.keys() - {'base', 'operation_id', 'upsert', 'remove', 'ban', 'settings', 'retire_batches'}
         if unknown:
             raise Rejected('unknown-fields', 'unsupported publication fields: ' + ', '.join(sorted(unknown)))
         image_license_term_records = license_request_body.get('upsert', [])
@@ -30,8 +31,9 @@ class ImageLicenseTermAmendment:
         all_ids = (*license_options, *withdrawn, *banned)
         if len(all_ids) != len(set(all_ids)):
             raise Rejected('overlapping-publication', 'an identifier may appear only once in an amendment')
+        retired_batches = tuple(identifier(key, 'retire_batches') for key in words(license_request_body.get('retire_batches', []), 'retire_batches'))
         license_rules = object_value(license_request_body.get('settings', {}), 'settings')
-        if not all_ids and not license_rules:
+        if not all_ids and not license_rules and not retired_batches:
             raise Rejected('empty-publication', 'an amendment requires at least one change')
         if any(key.startswith('_') for key in license_rules):
             raise Rejected('invalid-settings', 'internal settings are reserved')
@@ -39,7 +41,7 @@ class ImageLicenseTermAmendment:
             if any(key.startswith('_') for key in image_license_term):
                 raise Rejected('invalid-rows', 'internal row fields are reserved')
         return cls(integer(license_request_body.get('base'), 'base'), identifier(license_request_body.get('operation_id'), 'operation_id'),
-                   tuple(image_license_term_records), withdrawn, banned, license_rules)
+                   tuple(image_license_term_records), withdrawn, banned, license_rules, retired_batches)
 
 
 def license_fingerprint(value):

@@ -1,4 +1,5 @@
 from ..contracts import Rejected, identifier, integer, object_value
+from ..renewal_review.service import trace_retired_batches
 from .contracts import ImageLicenseTermAmendment, license_fingerprint
 from .index_storage import CatalogFile, lookup_license_release, read_license_release
 
@@ -65,8 +66,12 @@ class ImageLicenseTermRegister:
             if self.retire_on_remove:
                 retired.update(update.withdrawals)
             book['retired'] = sorted(forbidden | retired)
+            retired_batches = set(book.get('retired_batches', ())) | set(update.retired_batches)
+            book['retired_batches'] = sorted(retired_batches)
+            traced = trace_retired_batches(book['receipts'], retired_batches)
             chapter = {'records': changed, 'rules': rules}
-            audit = {'upserted': len(overlay), 'withdrawn': len(update.withdrawals), 'retired': len(retired)}
+            audit = {'upserted': len(overlay), 'withdrawn': len(update.withdrawals), 'retired': len(retired),
+                     'batches_retired': len(book['retired_batches']), 'replies_traced': traced}
             return record_license_release(book, next_license_version, update.license_version, update.operation_id, signature, chapter, audit)
 
     def rollback(self, license_request_body):
@@ -105,3 +110,22 @@ class ImageLicenseTermRegister:
             license_response = evaluate_license(read_license_release(book, license_chosen, self.license_term_extractor), None, earlier)
             book['receipts'][license_renewal_need.license_token] = {'principal': license_principal, 'stamp': license_stamp, 'against': license_head_version, 'result': license_response}
             return license_response
+
+    def review(self, review_form, license_request_body, evaluate_review):
+        signature = license_fingerprint({'review': license_request_body})
+        with self.document.locked(amend_license=True) as book:
+            reviews = book.setdefault('reviews', {})
+            saved = reviews.get(review_form.review_id)
+            if saved is not None:
+                if saved['fingerprint'] != signature:
+                    raise Rejected('review-id-in-use', 'This identifier already belongs to a different review', 409)
+                return saved['result']
+            if not book['head']:
+                raise Rejected('catalog-empty', 'Initial catalog publication required', 503)
+            original = book['receipts'].get(review_form.request_id)
+            if original is None:
+                raise Rejected('unknown-reply', 'No issued answer is recorded for this identifier', 404)
+            license_edition = read_license_release(book, book['head'], self.license_term_extractor)
+            license_correction = evaluate_review(review_form, original, license_edition, set(book.get('retired_batches', ())))
+            reviews[review_form.review_id] = {'fingerprint': signature, 'request_id': review_form.request_id, 'result': license_correction}
+            return license_correction
